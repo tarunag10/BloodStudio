@@ -1,0 +1,17 @@
+namespace blood_studio
+
+test "contract case 1" {
+    assert clip_admission(3, 5, 8, 1)
+}
+
+test "contract case 2" {
+    assert !clip_admission(3, 6, 8, 1)
+}
+
+test "contract case 3" {
+    assert !clip_admission(0, 0, 8, 1)
+}
+
+test "contract case 4" {
+    assert !clip_admission(0, 1, 8, 0)
+}
