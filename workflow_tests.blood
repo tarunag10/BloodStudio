@@ -1,0 +1,22 @@
+namespace blood_studio
+
+test "JSON workflow case 1" {
+    let encoded = process_json("{\"frames\":30,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":1,\"start\":0,\"duration\":15},{\"id\":3,\"track\":0,\"start\":10,\"duration\":20}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == true
+    assert result.error == ""
+}
+
+test "JSON workflow case 2" {
+    let encoded = process_json("{\"frames\":30,\"tracks\":1,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":11},{\"id\":2,\"track\":0,\"start\":10,\"duration\":10}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == false
+    assert result.error == "overlap within track"
+}
+
+test "JSON workflow case 3" {
+    let encoded = process_json("{\"frames\":10,\"tracks\":1,\"clips\":[{\"id\":1,\"track\":0,\"start\":5,\"duration\":6}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == false
+    assert result.error == "invalid clip"
+}
