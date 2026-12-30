@@ -1,0 +1,46 @@
+namespace studio_desktop
+
+@derive(Copy, std.Json)
+pub struct Clip {
+    pub id: u64
+    pub track: u64
+    pub start: u64
+    pub duration: u64
+}
+@derive(std.Json)
+pub struct Request {
+    pub frames: u64
+    pub tracks: u64
+    pub clips: Vec<Clip>
+}
+@derive(std.Json)
+pub struct Response {
+    pub ok: bool
+    pub error: str
+    pub end_frame: u64
+    pub clip_count: u64
+}
+
+priv fn bad(message: str) -> Response { Response { ok: false, error: message.clone(), end_frame: 0, clip_count: 0 } }
+pub fn plan(req: Request) -> Response {
+    if req.clips.len() > 1024 || req.tracks > 256 { return bad("timeline limit") }
+    let end_frame: u64 = 0
+    for i in 0..req.clips.len() {
+        let current = req.clips[i]
+        if current.id == 0 || !bloodworks.valid_span(current.track, 1, req.tracks) || !clip_admission(current.start, current.duration, req.frames, 1) { return bad("invalid clip") }
+        let end = current.start + current.duration
+        if end > end_frame { end_frame = end }
+        for j in 0..i {
+            let previous = req.clips[j]
+            if current.id == previous.id { return bad("duplicate clip") }
+            if current.track == previous.track && current.start < previous.start + previous.duration && previous.start < end { return bad("overlap within track") }
+        }
+    }
+    Response { ok: true, error: "", end_frame, clip_count: req.clips.len() }
+}
+
+pub fn process_json(text: str) -> str fails { std.json.Bad } {
+    let req = std.json.decode<Request>(text)?
+    std.json.encode(plan(req))
+}
+

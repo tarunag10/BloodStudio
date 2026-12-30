@@ -1,0 +1,6 @@
+namespace studio_desktop
+
+pub fn clip_admission(start: u64, duration: u64, project_frames: u64, track_enabled: u64) -> bool {
+    duration > 0 && track_enabled == 1 && bloodworks.valid_span(start, duration, project_frames)
+}
+
