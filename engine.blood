@@ -1,0 +1,13 @@
+namespace blood_studio
+
+pub fn clip_admission(start: u64, duration: u64, project_frames: u64, track_enabled: u64) -> bool {
+    duration > 0 && track_enabled == 1 && bloodworks.valid_span(start, duration, project_frames)
+}
+
+pub fn bench_kernel(mut b: std.perf.Bencher) -> u64 {
+    let count: u64 = 0
+    while b.step() {
+        if clip_admission(count.black_box() % 2, 5, 8, 1) { count = count.wrapping_add(1) }
+    }
+    count
+}
