@@ -2,7 +2,7 @@ namespace blood_studio
 
 pub fn main() -> u8 needs { std.sys.Stdio } {
     try {
-        let text = std.sys.Stdio.read_all_bytes(1048576)?.to_str()?
+        let text = std.sys.Stdio.read_all_bytes(MAX_INPUT_BYTES + 1)?.to_str()?
         if text.trim().starts_with("{") {
             let output = process_json(text)?
             std.sys.Stdio.write_out(output)?

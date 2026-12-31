@@ -1,0 +1,36 @@
+namespace blood_studio
+
+test "score bps handles empty and exact" {
+    assert score_bps(0, 0) == 0
+    assert score_bps(10, 9) == 9000
+    assert score_bps(10, 10) == 10000
+    assert score_bps(4, 0) == 0
+}
+
+test "score bps rounds to nearest basis point" {
+    assert score_bps(3, 2) == 6667
+    assert score_bps(100, 95) == 9500
+    assert score_bps(6, 1) == 1667
+    assert score_bps(16, 15) == 9375
+}
+
+test "threshold boundary" {
+    assert threshold_ok(9000) == true
+    assert threshold_ok(9001) == true
+    assert threshold_ok(8999) == false
+}
+
+test "responses_equal compares all fields" {
+    let base = process_json("{\"frames\":30,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":1,\"start\":0,\"duration\":15},{\"id\":3,\"track\":0,\"start\":10,\"duration\":20}]}")?
+    let a = std.json.decode<Response>(base)?
+    let b = std.json.decode<Response>(base)?
+    assert responses_equal(a, b) == true
+    b.occupancy_pct = a.occupancy_pct + 1
+    assert responses_equal(a, b) == false
+    let c = std.json.decode<Response>(base)?
+    c.clip_ids.push(99)
+    assert responses_equal(a, c) == false
+    let d = std.json.decode<Response>(base)?
+    d.error = "boom"
+    assert responses_equal(a, d) == false
+}

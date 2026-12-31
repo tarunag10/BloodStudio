@@ -1,22 +1,167 @@
 namespace blood_studio
 
-test "JSON workflow case 1" {
+test "JSON workflow case 1 accepts a valid timeline" {
     let encoded = process_json("{\"frames\":30,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":1,\"start\":0,\"duration\":15},{\"id\":3,\"track\":0,\"start\":10,\"duration\":20}]}")?
     let result = std.json.decode<Response>(encoded)?
     assert result.ok == true
     assert result.error == ""
+    assert result.end_frame == 30
+    assert result.clip_count == 3
+    assert result.total_clip_frames == 45
+    assert result.active_tracks == 2
+    assert result.empty_tracks == 0
+    assert result.overlap_count == 0
+    assert result.invalid_clips == 0
+    assert result.max_clip_duration == 20
+    assert result.occupancy_pct == 75
+    assert result.clip_ids.len() == 3
+    assert result.clip_ids[0] == 1 && result.clip_ids[1] == 2 && result.clip_ids[2] == 3
 }
 
-test "JSON workflow case 2" {
+test "JSON workflow case 2 rejects overlap within track" {
     let encoded = process_json("{\"frames\":30,\"tracks\":1,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":11},{\"id\":2,\"track\":0,\"start\":10,\"duration\":10}]}")?
     let result = std.json.decode<Response>(encoded)?
     assert result.ok == false
     assert result.error == "overlap within track"
+    assert result.end_frame == 0
+    assert result.clip_count == 0
+    assert result.overlap_count == 1
+    assert result.invalid_clips == 0
 }
 
-test "JSON workflow case 3" {
+test "JSON workflow case 3 rejects a clip beyond frames" {
     let encoded = process_json("{\"frames\":10,\"tracks\":1,\"clips\":[{\"id\":1,\"track\":0,\"start\":5,\"duration\":6}]}")?
     let result = std.json.decode<Response>(encoded)?
     assert result.ok == false
     assert result.error == "invalid clip"
+    assert result.invalid_clips == 1
+    assert result.clip_ids.len() == 1
+}
+
+test "unknown track is rejected" {
+    let encoded = process_json("{\"frames\":30,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":2,\"start\":0,\"duration\":5}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == false
+    assert result.error == "invalid clip"
+    assert result.invalid_clips == 1
+}
+
+test "overlap detection counts every overlapping pair" {
+    let encoded = process_json("{\"frames\":100,\"tracks\":1,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":0,\"start\":2,\"duration\":10},{\"id\":3,\"track\":0,\"start\":4,\"duration\":10}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == false
+    assert result.error == "overlap within track"
+    assert result.overlap_count == 3
+}
+
+test "no overlap on adjacent and distinct tracks" {
+    let encoded = process_json("{\"frames\":100,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":0,\"start\":10,\"duration\":10},{\"id\":3,\"track\":1,\"start\":5,\"duration\":10}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == true
+    assert result.overlap_count == 0
+    assert result.end_frame == 20
+    assert result.total_clip_frames == 30
+    assert result.active_tracks == 2
+    assert result.empty_tracks == 0
+}
+
+test "start plus duration overflow is rejected" {
+    let encoded = process_json("{\"frames\":100,\"tracks\":1,\"clips\":[{\"id\":1,\"track\":0,\"start\":18446744073709551615,\"duration\":5}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == false
+    assert result.error == "invalid clip"
+    assert result.invalid_clips == 1
+}
+
+test "empty clip list is accepted" {
+    let encoded = process_json("{\"frames\":30,\"tracks\":3,\"clips\":[]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == true
+    assert result.end_frame == 0
+    assert result.clip_count == 0
+    assert result.total_clip_frames == 0
+    assert result.active_tracks == 0
+    assert result.empty_tracks == 3
+    assert result.overlap_count == 0
+    assert result.invalid_clips == 0
+    assert result.max_clip_duration == 0
+    assert result.occupancy_pct == 0
+    assert result.clip_ids.len() == 0
+}
+
+test "timeline limits bound frames tracks and clips" {
+    assert plan(Request { frames: 0, tracks: 1, clips: [] }).error == "timeline limit"
+    assert plan(Request { frames: 30, tracks: 0, clips: [] }).error == "timeline limit"
+    assert plan(Request { frames: MAX_FRAMES + 1, tracks: 1, clips: [] }).error == "timeline limit"
+    assert plan(Request { frames: 30, tracks: MAX_TRACKS + 1, clips: [] }).error == "timeline limit"
+}
+
+test "4096 clips are accepted and 4097 rejected" {
+    let clips: Vec<Clip> = []
+    for i in 0..MAX_CLIPS {
+        clips.push(Clip { id: i + 1, track: 0, start: i, duration: 1 })
+    }
+    let ok = plan(Request { frames: MAX_CLIPS, tracks: 1, clips: clips.clone() })
+    assert ok.ok == true
+    assert ok.clip_count == 4096
+    assert ok.end_frame == 4096
+    assert ok.total_clip_frames == 4096
+    assert ok.occupancy_pct == 100
+    clips.push(Clip { id: 4097, track: 0, start: 0, duration: 1 })
+    let too_many = plan(Request { frames: 10000, tracks: 1, clips })
+    assert too_many.ok == false
+    assert too_many.error == "timeline limit"
+}
+
+test "duplicate clip id is rejected" {
+    let encoded = process_json("{\"frames\":30,\"tracks\":1,\"clips\":[{\"id\":7,\"track\":0,\"start\":0,\"duration\":5},{\"id\":7,\"track\":0,\"start\":5,\"duration\":5}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == false
+    assert result.error == "duplicate clip"
+    assert result.clip_ids.len() == 2
+}
+
+test "occupancy rounds down and counts empty tracks" {
+    // 10 frames over 3 tracks => capacity 30; two clips of 4 frames => 8/30 = 26%.
+    let encoded = process_json("{\"frames\":10,\"tracks\":3,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":4},{\"id\":2,\"track\":2,\"start\":2,\"duration\":4}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == true
+    assert result.total_clip_frames == 8
+    assert result.active_tracks == 2
+    assert result.empty_tracks == 1
+    assert result.occupancy_pct == 26
+    assert result.max_clip_duration == 4
+}
+
+test "max clip duration and end frame track the longest span" {
+    let encoded = process_json("{\"frames\":50,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":40,\"duration\":10},{\"id\":2,\"track\":1,\"start\":0,\"duration\":7}]}")?
+    let result = std.json.decode<Response>(encoded)?
+    assert result.ok == true
+    assert result.end_frame == 50
+    assert result.max_clip_duration == 10
+    assert result.total_clip_frames == 17
+    assert result.occupancy_pct == 17
+}
+
+test "plan is deterministic across repeated calls" {
+    let input = "{\"frames\":60,\"tracks\":4,\"clips\":[{\"id\":3,\"track\":1,\"start\":0,\"duration\":12},{\"id\":1,\"track\":0,\"start\":5,\"duration\":10},{\"id\":2,\"track\":3,\"start\":20,\"duration\":30}]}"
+    let first = process_json(input)?
+    let second = process_json(input)?
+    assert first == second
+    let result = std.json.decode<Response>(first)?
+    assert result.ok == true
+    assert result.clip_ids[0] == 3 && result.clip_ids[1] == 1 && result.clip_ids[2] == 2
+    assert result.active_tracks == 3
+    assert result.empty_tracks == 1
+}
+
+test "zero id and zero duration clips are invalid" {
+    let zero_id = plan(Request { frames: 30, tracks: 1, clips: [Clip { id: 0, track: 0, start: 0, duration: 5 }] })
+    assert zero_id.ok == false
+    assert zero_id.error == "invalid clip"
+    assert zero_id.invalid_clips == 1
+    let zero_duration = plan(Request { frames: 30, tracks: 1, clips: [Clip { id: 1, track: 0, start: 0, duration: 0 }] })
+    assert zero_duration.ok == false
+    assert zero_duration.error == "invalid clip"
+    assert zero_duration.invalid_clips == 1
 }

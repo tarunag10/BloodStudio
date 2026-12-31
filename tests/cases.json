@@ -1,5 +1,6 @@
 [
   {
+    "name": "three clips on two tracks",
     "input": {
       "frames": 30,
       "tracks": 2,
@@ -28,10 +29,68 @@
       "ok": true,
       "error": "",
       "end_frame": 30,
-      "clip_count": 3
+      "clip_count": 3,
+      "total_clip_frames": 45,
+      "active_tracks": 2,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 20,
+      "occupancy_pct": 75,
+      "clip_ids": [
+        1,
+        2,
+        3
+      ]
     }
   },
   {
+    "name": "adjacent clips and cross-track overlap allowed",
+    "input": {
+      "frames": 100,
+      "tracks": 2,
+      "clips": [
+        {
+          "id": 1,
+          "track": 0,
+          "start": 0,
+          "duration": 10
+        },
+        {
+          "id": 2,
+          "track": 0,
+          "start": 10,
+          "duration": 10
+        },
+        {
+          "id": 3,
+          "track": 1,
+          "start": 5,
+          "duration": 10
+        }
+      ]
+    },
+    "expected": {
+      "ok": true,
+      "error": "",
+      "end_frame": 20,
+      "clip_count": 3,
+      "total_clip_frames": 30,
+      "active_tracks": 2,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 10,
+      "occupancy_pct": 15,
+      "clip_ids": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "overlap within track rejected",
     "input": {
       "frames": 30,
       "tracks": 1,
@@ -54,10 +113,67 @@
       "ok": false,
       "error": "overlap within track",
       "end_frame": 0,
-      "clip_count": 0
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 1,
+      "invalid_clips": 0,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        1,
+        2
+      ]
     }
   },
   {
+    "name": "triple overlap counts every pair",
+    "input": {
+      "frames": 100,
+      "tracks": 1,
+      "clips": [
+        {
+          "id": 1,
+          "track": 0,
+          "start": 0,
+          "duration": 10
+        },
+        {
+          "id": 2,
+          "track": 0,
+          "start": 2,
+          "duration": 10
+        },
+        {
+          "id": 3,
+          "track": 0,
+          "start": 4,
+          "duration": 10
+        }
+      ]
+    },
+    "expected": {
+      "ok": false,
+      "error": "overlap within track",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 3,
+      "invalid_clips": 0,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  {
+    "name": "clip beyond frames rejected",
     "input": {
       "frames": 10,
       "tracks": 1,
@@ -74,7 +190,252 @@
       "ok": false,
       "error": "invalid clip",
       "end_frame": 0,
-      "clip_count": 0
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 1,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        1
+      ]
+    }
+  },
+  {
+    "name": "unknown track rejected",
+    "input": {
+      "frames": 30,
+      "tracks": 2,
+      "clips": [
+        {
+          "id": 1,
+          "track": 2,
+          "start": 0,
+          "duration": 5
+        }
+      ]
+    },
+    "expected": {
+      "ok": false,
+      "error": "invalid clip",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 1,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        1
+      ]
+    }
+  },
+  {
+    "name": "zero duration rejected",
+    "input": {
+      "frames": 30,
+      "tracks": 1,
+      "clips": [
+        {
+          "id": 1,
+          "track": 0,
+          "start": 0,
+          "duration": 0
+        }
+      ]
+    },
+    "expected": {
+      "ok": false,
+      "error": "invalid clip",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 1,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        1
+      ]
+    }
+  },
+  {
+    "name": "span overflow rejected",
+    "input": {
+      "frames": 100,
+      "tracks": 1,
+      "clips": [
+        {
+          "id": 1,
+          "track": 0,
+          "start": 18446744073709551615,
+          "duration": 5
+        }
+      ]
+    },
+    "expected": {
+      "ok": false,
+      "error": "invalid clip",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 1,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        1
+      ]
+    }
+  },
+  {
+    "name": "duplicate clip id rejected",
+    "input": {
+      "frames": 30,
+      "tracks": 1,
+      "clips": [
+        {
+          "id": 7,
+          "track": 0,
+          "start": 0,
+          "duration": 5
+        },
+        {
+          "id": 7,
+          "track": 0,
+          "start": 5,
+          "duration": 5
+        }
+      ]
+    },
+    "expected": {
+      "ok": false,
+      "error": "duplicate clip",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": [
+        7,
+        7
+      ]
+    }
+  },
+  {
+    "name": "empty clip list",
+    "input": {
+      "frames": 30,
+      "tracks": 3,
+      "clips": []
+    },
+    "expected": {
+      "ok": true,
+      "error": "",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 3,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": []
+    }
+  },
+  {
+    "name": "occupancy and empty tracks",
+    "input": {
+      "frames": 10,
+      "tracks": 3,
+      "clips": [
+        {
+          "id": 1,
+          "track": 0,
+          "start": 0,
+          "duration": 4
+        },
+        {
+          "id": 2,
+          "track": 2,
+          "start": 2,
+          "duration": 4
+        }
+      ]
+    },
+    "expected": {
+      "ok": true,
+      "error": "",
+      "end_frame": 6,
+      "clip_count": 2,
+      "total_clip_frames": 8,
+      "active_tracks": 2,
+      "empty_tracks": 1,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 4,
+      "occupancy_pct": 26,
+      "clip_ids": [
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "name": "zero tracks rejected by limit",
+    "input": {
+      "frames": 30,
+      "tracks": 0,
+      "clips": []
+    },
+    "expected": {
+      "ok": false,
+      "error": "timeline limit",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": []
+    }
+  },
+  {
+    "name": "frames above limit rejected",
+    "input": {
+      "frames": 1000001,
+      "tracks": 1,
+      "clips": []
+    },
+    "expected": {
+      "ok": false,
+      "error": "timeline limit",
+      "end_frame": 0,
+      "clip_count": 0,
+      "total_clip_frames": 0,
+      "active_tracks": 0,
+      "empty_tracks": 0,
+      "overlap_count": 0,
+      "invalid_clips": 0,
+      "max_clip_duration": 0,
+      "occupancy_pct": 0,
+      "clip_ids": []
     }
   }
 ]

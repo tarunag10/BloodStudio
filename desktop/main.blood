@@ -1,19 +1,87 @@
 namespace studio_desktop
 
+priv const SAMPLE: str = "{\"frames\":30,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":1,\"start\":0,\"duration\":15},{\"id\":3,\"track\":0,\"start\":10,\"duration\":20}]}"
+
 @derive(Eq)
-enum Msg { Edit(str), Analyze, Clear }
+enum Msg { Edit(str), Analyze, LoadSample, Clear }
+
+struct Summary {
+    status: str
+    end_line: str
+    clips_line: str
+    tracks_line: str
+    overlap_line: str
+    occupancy_line: str
+    total_line: str
+}
 
 struct State {
-    input: str = "{\"frames\":30,\"tracks\":2,\"clips\":[{\"id\":1,\"track\":0,\"start\":0,\"duration\":10},{\"id\":2,\"track\":1,\"start\":0,\"duration\":15},{\"id\":3,\"track\":0,\"start\":10,\"duration\":20}]}"
-    result: str = "Ready"
+    input: str = SAMPLE
+    status: str = "Ready"
+    end_line: str = "End frame: -"
+    clips_line: str = "Clips: -"
+    tracks_line: str = "Active tracks: -"
+    overlap_line: str = "Overlaps: -"
+    occupancy_line: str = "Occupancy: -"
+    total_line: str = "Total clip frames: -"
+}
+
+fn empty_summary() -> Summary {
+    Summary { status: "Ready", end_line: "End frame: -", clips_line: "Clips: -", tracks_line: "Active tracks: -", overlap_line: "Overlaps: -", occupancy_line: "Occupancy: -", total_line: "Total clip frames: -" }
+}
+
+fn analyze_summary(input: str) -> Summary {
+    let out = empty_summary()
+    if input.len() > MAX_INPUT_BYTES {
+        out.status = "Input exceeds 1 MiB"
+        return out
+    }
+    let encoded = process_json(input) ?? ""
+    let r = std.json.decode<Response>(encoded) catch {
+        std.json.Bad { .. } => {
+            out.status = "Invalid JSON"
+            return out
+        }
+    }
+    if !r.ok {
+        out.status = r.error.clone()
+        return out
+    }
+    out.status = "Analysis complete: ${r.clip_count} clips"
+    out.end_line = "End frame: ${r.end_frame}"
+    out.clips_line = "Clips: ${r.clip_count}"
+    out.tracks_line = "Active tracks: ${r.active_tracks} (empty: ${r.empty_tracks})"
+    out.overlap_line = "Overlaps: ${r.overlap_count}"
+    out.occupancy_line = "Occupancy: ${r.occupancy_pct}%"
+    out.total_line = "Total clip frames: ${r.total_clip_frames} (longest: ${r.max_clip_duration})"
+    out
 }
 
 fn analyze(input: str) -> str {
-    if input.len() > 1048576 { return "Input exceeds 1 MiB" }
-    let encoded = process_json(input) ?? ""
-    let result = std.json.decode<Response>(encoded) catch { std.json.Bad { .. } => return "Invalid JSON" }
-    if !result.ok { return result.error.clone() }
-    "Clips: ${result.clip_count} | End frame: ${result.end_frame}"
+    let r = analyze_summary(input)
+    if !r.status.starts_with("Analysis complete") { return r.status.clone() }
+    "${r.status} | ${r.end_line} | ${r.clips_line} | ${r.tracks_line} | ${r.overlap_line} | ${r.occupancy_line} | ${r.total_line}"
+}
+
+fn reset_state(mut s: State) {
+    let base = empty_summary()
+    s.status = base.status
+    s.end_line = base.end_line
+    s.clips_line = base.clips_line
+    s.tracks_line = base.tracks_line
+    s.overlap_line = base.overlap_line
+    s.occupancy_line = base.occupancy_line
+    s.total_line = base.total_line
+}
+
+fn apply_summary(mut s: State, move r: Summary) {
+    s.status = r.status
+    s.end_line = r.end_line
+    s.clips_line = r.clips_line
+    s.tracks_line = r.tracks_line
+    s.overlap_line = r.overlap_line
+    s.occupancy_line = r.occupancy_line
+    s.total_line = r.total_line
 }
 
 fn draw(s: State, mut v: ui.View<Msg>) {
@@ -23,30 +91,51 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let result_style = v.style(ui.Style { bg: .Some(t.surface), pad: ui.Insets.all(16.0), radius: 10.0 })
     v.col("root", ui.Box { h: .Fill, gap: 16.0, style: root }) { mut v =>
         v.text("title", "BloodStudio", title)
-        v.label("Multitrack timeline validator")
+        v.label("Validate bounded frame spans on enabled tracks. No video or audio is rendered.")
         v.field("input", "Timeline JSON", s.input, ui.FieldSpec { h: .Fixed(42.0) }) { move value => .Edit(move value) }
         v.row("actions", ui.Box { gap: 8.0 }) { mut v =>
-            v.button("analyze", "Validate timeline", .Analyze)
+            v.button("analyze", "Analyze", .Analyze)
+            v.button("sample", "Load sample", .LoadSample)
             v.button("clear", "Clear", .Clear)
         }
         v.col("result", ui.Box { style: result_style, gap: 8.0 }) { mut v =>
             v.label("Summary")
-            v.label(s.result)
+            v.label(s.end_line)
+            v.label(s.clips_line)
+            v.label(s.tracks_line)
+            v.label(s.overlap_line)
+            v.label(s.occupancy_line)
+            v.label(s.total_line)
+            v.label(s.status)
         }
     }
 }
 
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match msg {
-        .Edit(value) => { s.input = value.clone(); s.result = "Ready" }
-        .Analyze => s.result = analyze(s.input)
-        .Clear => { s.input = ""; s.result = "Ready" }
+        .Edit(value) => {
+            s.input = value.clone()
+            reset_state(mut s)
+        }
+        .Analyze => {
+            let r = analyze_summary(s.input)
+            apply_summary(mut s, r)
+        }
+        .LoadSample => {
+            s.input = SAMPLE.clone()
+            reset_state(mut s)
+            s.status = "Sample loaded"
+        }
+        .Clear => {
+            s.input = ""
+            reset_state(mut s)
+        }
     }
     move cmds
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("BloodStudio", 720.0, 340.0, State {}, draw, on) }
+    provide { ui.WindowHost } { ui.run("BloodStudio", 720.0, 560.0, State {}, draw, on) }
 }
 
 pub fn bench_desktop_action(mut b: std.perf.Bencher) -> u64 {
