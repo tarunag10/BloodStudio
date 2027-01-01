@@ -154,4 +154,4 @@ Part of the [BloodWorks](https://github.com/tarunag10/BloodWorks) Blood fleet â€
 
 ## License
 
-MIT, Copyright (c) 2026 Tarun Agarwal. See `LICENSE`.
+MIT, Copyright (c) 2026 tarunag10. See `LICENSE`.
